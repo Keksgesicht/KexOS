@@ -1,9 +1,18 @@
-{ self, pkgs, lib, username, ...}:
+{ self, pkgs-fetch, lib, username, ...}:
 
+let
+  pkgs = (pkgs-fetch
+    "d4f25a3e562008648d45bcf2d70bcc7422cad84e"
+    "sha256-x9sADJvoVG0L6RejZB+/BB4YiGZFBZrfTlhF4uBq1tQ="
+    {}
+  );
+in
 {
   virtualisation = {
     podman = {
       enable = true;
+      package = pkgs.podman;
+      #extraRuntimes = [ pkgs.runc ];
 
       # Create a `docker` alias for podman, to use it as a drop-in replacement
       dockerCompat = true;
