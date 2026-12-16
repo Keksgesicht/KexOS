@@ -15,7 +15,6 @@
     ../services/system/dyndns.nix
     ../services/system/rsyncd.nix
     ../system/network/server/bridge.nix
-    ../system/network/wireless.nix
   ];
 
   KexOS.variables.rpi_version = 3;
