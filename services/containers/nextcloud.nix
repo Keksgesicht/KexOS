@@ -134,7 +134,8 @@ in
         "${secrets-dir}/keys/containers/nextcloud/MYSQL_ROOT"
       ];
       volumes = [
-        "${nextcloud-ssd}/db:/var/lib/mysql:Z"
+        "${nextcloud-ssd}/db/data:/var/lib/mysql:Z"
+        "${nextcloud-ssd}/db/conf:/etc/mysql/conf.d:ro"
       ];
       extraOptions = [
         "--network" "server"
