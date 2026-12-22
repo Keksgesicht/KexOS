@@ -10,6 +10,9 @@
         ./roccat-kone-plus_piper.patch
       ];
     }))
+    # Keyboard (SKILLER SGK5: sudo skiller-ctl -h)
+    # https://github.com/anyc/skiller-ctl
+    (pkgs.callPackage ../../files/packages/skiller-ctl {})
   ];
 
   services.ratbagd = {
@@ -27,7 +30,4 @@
       ];
     });
   };
-
-  # Keyboard
-  # https://github.com/anyc/skiller-ctl
 }

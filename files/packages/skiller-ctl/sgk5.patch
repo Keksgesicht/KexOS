@@ -1,0 +1,1128 @@
+diff --git a/Makefile b/Makefile
+index 6df1d6c..a8c9b49 100644
+--- a/Makefile
++++ b/Makefile
+@@ -14,7 +14,8 @@ bindir ?= $(exec_prefix)/bin/
+ 
+ all: $(CTLAPP)
+ 
+-$(CTLAPP): $(CTLAPP).c
++$(CTLAPP): $(CTLAPP).c sgk5.c sgk5.h
++	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(CTLAPP).c sgk5.c $(LDLIBS)
+ 
+ debug:
+ 	$(MAKE) $(MAKEFILE) DEBUG="-g -DDEBUG"
+diff --git a/PROTOCOL-SGK5.md b/PROTOCOL-SGK5.md
+new file mode 100644
+index 0000000..90c20c1
+--- /dev/null
++++ b/PROTOCOL-SGK5.md
+@@ -0,0 +1,68 @@
++SKILLER SGK5 [1017:a002] protocol
++=================================
++
++Derived from the packet building code of the Windows software (Monitor.exe,
++version 1.4.19.6) and the HID report descriptor (bcdDevice 1.0b). All settings are
++HID feature reports on interface 1. Byte 0 is the report ID, byte 1 usually the
++length, profiles count from 0. There are no checksums.
++
++| ID   | Bytes | Purpose |
++|------|-------|---------|
++| 0x04 | 3     | status and read requests |
++| 0x05 | 3     | `05 03 PP` activate a profile |
++| 0x06 | 224   | key map (not implemented) |
++| 0x07 | 4     | disabled keys, e.g. windows key (not implemented) |
++| 0x08 | 154   | macro key assignment |
++| 0x09 | 130   | content of one macro |
++| 0x0a | 204   | light settings |
++| 0x0b | 8     | polling rate and key response time (not implemented) |
++| 0x10 | 3     | `10 03 00`, sent when the Windows software starts or exits |
++
++Status and read requests (0x04)
++-------------------------------
++After every write, read this report until byte 1 is not 3 (busy).
++To read data, write `04 PP WW`, wait 200 ms and read the wanted report.
++WW is 0x60 for report 0x08 and the index of the macro key for report 0x09.
++The Windows software never reads report 0x0a.
++
++Macro key assignment (0x08)
++---------------------------
++`08 9a PP 00`, then 30 entries of 5 bytes. The entries 0-4 are the macro keys.
++
++| Entry            | Function |
++|------------------|----------|
++| `00 00 00 00 00` | none |
++| `02 K1 K2 K3 K4` | up to four keys pressed together, as USB HID usages |
++| `03 MM 00 00 00` | macro; MM: 0 = number of loops, 1 = until a key is pressed, 2 = while held |
++
++The factory setting of M1-M5 is ctrl+1 to ctrl+5.
++
++Macro (0x09)
++------------
++| Byte  | Meaning |
++|-------|---------|
++| 0-3   | `09 82 PP`, index of the macro key |
++| 4     | number of loops (1-255) |
++| 5-28  | name |
++| 29    | number of pairs |
++| 30-129| up to 50 pairs of (time, key) |
++
++The time is the delay before the event in units of 5 ms. Bit 7 is set if the key
++is released. Delays over 635 ms use an additional pair in front, whose key is 2
++and whose time has a unit of 100 ms.
++
++Light settings (0x0a)
++---------------------
++| Byte  | Meaning |
++|-------|---------|
++| 0-2   | `0a cc PP` |
++| 3     | effect: 0 static, 1 breathe, 2 cycle, 3 wave, 4 marquee, 6 breathe-rgb, 8 breathe-presets |
++| 4     | speed 0-4 |
++| 5     | brightness 0-20 |
++| 6     | direction: 0 left, 1 right |
++| 7     | color of the profile LED, bits: 1 red, 2 green, 4 blue |
++| 8     | minutes until the light turns off, 0 = never |
++| 9     | bit mask of the color sets used by effect 8 |
++| 10    | color set used by the effects 0 and 1 |
++| 11    | 0 for effect 8, otherwise 1 |
++| 12-155| RGB values: 6 zones with 8 color sets each |
+diff --git a/README.md b/README.md
+index a5a87e2..bb3e693 100644
+--- a/README.md
++++ b/README.md
+@@ -19,6 +19,7 @@ has been eavesdropped using `usbmon` and `wireshark` (as described in
+ Currently supported
+ -------------------
+ * Skiller Pro Plus [04d9:a096]
++* SKILLER SGK5 [1017:a002] (see below)
+ 
+ Features
+ --------
+@@ -32,7 +33,7 @@ Features
+ ToDo
+ ------
+ * add support for other Skiller (or Sharkoon) models
+-* configurable (macro) keys
++* configurable (macro) keys for the Skiller Pro Plus
+ * event daemon to handle special gaming keys
+ * move this code into kernel to avoid short disconnects of the keyboard
+ 
+@@ -62,3 +63,29 @@ Options:
+   -r <number>       change polling rate to: 125, 250, 500 or 1000 Hz
+   -w <number>       windows key on (1) or off (0)
+ ```
++
++SKILLER SGK5
++------------
++Lighting and macro keys are supported. The packets are identical to the ones of the
++Windows software, but they have **not been tested on a real keyboard yet**. The
++protocol is described in [PROTOCOL-SGK5.md](PROTOCOL-SGK5.md). The keyboard is not
++disconnected while settings are changed. Everything is stored in the keyboard.
++
++```
++skiller-ctl -R                               # show the macro keys of profile 1
++skiller-ctl -c red                           # all zones red
++skiller-ctl -c red,green,blue,cyan,white,ff8000 -b 7
++skiller-ctl -e wave -s 3 -D right
++skiller-ctl -k 1=ctrl+alt+t                  # M1 sends a key combination
++skiller-ctl -k 1=default                     # M1 sends ctrl+1 again
++skiller-ctl -m "2=ctrl+c 500ms ctrl+v"       # M2 plays a macro
++skiller-ctl -m "3=+shift a b -shift" -n hold # repeat while M3 is held
++```
++
++* Settings are written to profile 1. `-p <n>` activates and changes another one.
++* Every light command replaces all light settings of the profile, options which are
++  not given return to their default.
++* Add `-x` to only print the packets.
++* Key names refer to the positions on a US keyboard, e.g. `y` is the key labeled Z
++  on a German one. Available names are listed in `sgk5.c`.
++* To return to the factory settings hold the SKILLER key and Esc for several seconds.
+diff --git a/sgk5.c b/sgk5.c
+new file mode 100644
+index 0000000..141733c
+--- /dev/null
++++ b/sgk5.c
+@@ -0,0 +1,671 @@
++/*
++ * Support for the Sharkoon SKILLER SGK5 [1017:a002], see PROTOCOL-SGK5.md
++ *
++ * The keyboard is configured with HID feature reports on interface 1. They are
++ * sent through hidraw, hence the keyboard stays usable while settings change.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <ctype.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <glob.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#include <linux/hidraw.h>
++
++#include "sgk5.h"
++
++#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
++
++#define LEN_CONTROL  3
++#define LEN_PROFILE  3
++#define LEN_BUTTONS  0x9a
++#define LEN_MACRO    0x82
++#define LEN_LIGHT    0xcc
++
++#define NUM_ZONES    6
++#define NUM_SLOTS    8    // color sets per zone
++#define NUM_MACRO_KEYS 5
++#define MAX_PAIRS    50   // (time, key) pairs in a macro report
++#define DEFAULT_GAP  20   // ms between two macro events
++
++struct name_value { const char *name; int value; };
++
++// preset colors in the order used by the factory settings
++static const struct name_value colors[] = {
++	{"red", 0xff0000}, {"green", 0x00ff00}, {"blue", 0x0000ff},
++	{"yellow", 0xffff00}, {"magenta", 0xff00ff}, {"cyan", 0x00ffff},
++	{"white", 0xffffff}, {"orange", 0xff8f00}, {"off", 0x000000},
++};
++
++#define EFFECT_CUSTOM_COLOR(e) ((e) == 0 || (e) == 1)
++static const struct name_value effects[] = {
++	{"static", 0}, {"breathe", 1}, {"cycle", 2}, {"wave", 3},
++	{"marquee", 4}, {"breathe-rgb", 6}, {"breathe-presets", 8},
++};
++
++// USB HID usages, the names refer to the positions on a US keyboard
++static const struct name_value keys[] = {
++	{"ctrl", 0xe0}, {"shift", 0xe1}, {"alt", 0xe2}, {"super", 0xe3},
++	{"rctrl", 0xe4}, {"rshift", 0xe5}, {"altgr", 0xe6}, {"rsuper", 0xe7},
++	{"0", 0x27}, {"enter", 0x28}, {"esc", 0x29}, {"backspace", 0x2a},
++	{"tab", 0x2b}, {"space", 0x2c}, {"minus", 0x2d}, {"equal", 0x2e},
++	{"leftbrace", 0x2f}, {"rightbrace", 0x30}, {"backslash", 0x31},
++	{"hash", 0x32}, {"semicolon", 0x33}, {"apostrophe", 0x34},
++	{"grave", 0x35}, {"comma", 0x36}, {"dot", 0x37}, {"slash", 0x38},
++	{"capslock", 0x39}, {"print", 0x46}, {"scrolllock", 0x47},
++	{"pause", 0x48}, {"insert", 0x49}, {"home", 0x4a}, {"pageup", 0x4b},
++	{"delete", 0x4c}, {"end", 0x4d}, {"pagedown", 0x4e}, {"right", 0x4f},
++	{"left", 0x50}, {"down", 0x51}, {"up", 0x52}, {"numlock", 0x53},
++	{"kpslash", 0x54}, {"kpasterisk", 0x55}, {"kpminus", 0x56},
++	{"kpplus", 0x57}, {"kpenter", 0x58}, {"kp0", 0x62}, {"kpdot", 0x63},
++	{"102nd", 0x64}, {"menu", 0x65},
++};
++
++static int lookup(const struct name_value *t, size_t n, const char *name) {
++	size_t i;
++	
++	for (i = 0; i < n; i++)
++		if (!strcasecmp(t[i].name, name))
++			return t[i].value;
++	return -1;
++}
++
++// parse a complete decimal number, returns -1 if it is invalid or out of range
++static int parse_num(const char *s, int min, int max) {
++	char *end;
++	long v;
++	
++	if (!isdigit((unsigned char)*s))
++		return -1;
++	v = strtol(s, &end, 10);
++	return (*end || v < min || v > max) ? -1 : (int)v;
++}
++
++static int parse_key(const char *s) {
++	int n;
++	
++	if (strlen(s) == 1 && isalpha((unsigned char)*s))
++		return 0x04 + tolower((unsigned char)*s) - 'a';
++	if (strlen(s) == 1 && *s >= '1' && *s <= '9')
++		return 0x1e + *s - '1';
++	if (tolower((unsigned char)*s) == 'f' && (n = parse_num(s + 1, 1, 24)) > 0)
++		return n <= 12 ? 0x3a + n - 1 : 0x68 + n - 13;
++	if (!strncasecmp(s, "kp", 2) && s[2] != '0' && (n = parse_num(s + 2, 1, 9)) > 0)
++		return 0x59 + n - 1;
++	return lookup(keys, ARRAY_SIZE(keys), s);
++}
++
++static void print_key(int code) {
++	size_t i;
++	
++	if (code >= 0x04 && code <= 0x1d)
++		printf("%c", 'a' + code - 0x04);
++	else if (code >= 0x1e && code <= 0x26)
++		printf("%c", '1' + code - 0x1e);
++	else if (code >= 0x3a && code <= 0x45)
++		printf("f%d", code - 0x3a + 1);
++	else if (code >= 0x68 && code <= 0x73)
++		printf("f%d", code - 0x68 + 13);
++	else if (code >= 0x59 && code <= 0x61)
++		printf("kp%d", code - 0x59 + 1);
++	else {
++		for (i = 0; i < ARRAY_SIZE(keys); i++)
++			if (keys[i].value == code) {
++				printf("%s", keys[i].name);
++				return;
++			}
++		printf("0x%02x", code);
++	}
++}
++
++// parse "a+b+c", returns the number of keys or -1
++static int parse_combo(char *s, uint8_t *out, int max) {
++	char *save, *tok;
++	int n = 0, code;
++	
++	for (tok = strtok_r(s, "+", &save); tok; tok = strtok_r(0, "+", &save)) {
++		code = parse_key(tok);
++		if (code < 0) {
++			fprintf(stderr, "error, unknown key \"%s\"\n", tok);
++			return -1;
++		}
++		if (n == max) {
++			fprintf(stderr, "error, at most %d keys can be combined\n", max);
++			return -1;
++		}
++		out[n++] = code;
++	}
++	if (!n)
++		fprintf(stderr, "error, no key given\n");
++	return n ? n : -1;
++}
++
++/*
++ * packets
++ */
++
++static int parse_color(const char *s) {
++	char *end;
++	long v;
++	
++	if (*s == '#')
++		s++;
++	if (strlen(s) == 6 && strspn(s, "0123456789abcdefABCDEF") == 6) {
++		v = strtol(s, &end, 16);
++		return (int)v;
++	}
++	return lookup(colors, ARRAY_SIZE(colors), s);
++}
++
++static int build_light(uint8_t *buf, const struct sgk5_opts *o) {
++	static const uint8_t profile_led[] = { 0x01, 0x04, 0x02 }; // red, blue, green
++	int effect, zone, slot, n, c, v[NUM_ZONES];
++	int direction = 0, sleep_min = 0;
++	char *copy, *save, *tok;
++	
++	effect = o->effect ? lookup(effects, ARRAY_SIZE(effects), o->effect) : 0;
++	if (effect < 0) {
++		fprintf(stderr, "error, unknown effect \"%s\"\n", o->effect);
++		return -1;
++	}
++	if (!o->effect && !o->color) {
++		fprintf(stderr, "error, the SGK5 stores all light settings at once, "
++			"please also choose an effect (-e) or a color (-c)\n");
++		return -1;
++	}
++	if (o->color && !EFFECT_CUSTOM_COLOR(effect)) {
++		fprintf(stderr, "error, -c only works with the effects static and breathe\n");
++		return -1;
++	}
++	if (o->direction) {
++		if (!strcasecmp(o->direction, "right"))
++			direction = 1;
++		else if (strcasecmp(o->direction, "left")) {
++			fprintf(stderr, "error, the direction is either left or right\n");
++			return -1;
++		}
++	}
++	if (o->sleep) {
++		sleep_min = parse_num(o->sleep, 0, 30);
++		if (sleep_min < 0 || sleep_min % 5) {
++			fprintf(stderr, "error, choose a sleep time of 0 (off), 5, 10, 15, 20, 25 or 30 minutes\n");
++			return -1;
++		}
++	}
++	
++	memset(buf, 0, LEN_LIGHT);
++	buf[0] = 0x0a;
++	buf[1] = LEN_LIGHT;
++	buf[2] = o->profile - 1;
++	buf[3] = effect;
++	buf[4] = o->speed < 0 ? 2 : o->speed;
++	buf[5] = o->brightness < 0 ? 20 : o->brightness * 2;
++	buf[6] = direction;
++	buf[7] = profile_led[o->profile - 1];
++	buf[8] = sleep_min;
++	buf[9] = 0x7f;        // color sets used by the effect breathe-presets
++	buf[10] = 0;          // color set used by static and breathe
++	buf[11] = effect != 8;
++	
++	for (zone = 0; zone < NUM_ZONES; zone++)
++		for (slot = 0; slot < NUM_SLOTS; slot++) {
++			uint8_t *p = &buf[12 + (zone * NUM_SLOTS + slot) * 3];
++			
++			p[0] = colors[slot].value >> 16;
++			p[1] = colors[slot].value >> 8;
++			p[2] = colors[slot].value;
++		}
++	
++	if (!o->color)
++		return 0;
++	
++	n = 0;
++	copy = strdup(o->color);
++	for (tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(0, ",", &save)) {
++		c = parse_color(tok);
++		if (c < 0) {
++			fprintf(stderr, "error, color \"%s\" not available, use a name (-C) or RRGGBB\n", tok);
++			free(copy);
++			return -1;
++		}
++		if (n < NUM_ZONES)
++			v[n] = c;
++		n++;
++	}
++	free(copy);
++	if (n != 1 && n != NUM_ZONES) {
++		fprintf(stderr, "error, give either one color or %d, separated by commas\n", NUM_ZONES);
++		return -1;
++	}
++	for (zone = 0; zone < NUM_ZONES; zone++) {
++		c = v[n == 1 ? 0 : zone];
++		buf[12 + zone * NUM_SLOTS * 3] = c >> 16;
++		buf[13 + zone * NUM_SLOTS * 3] = c >> 8;
++		buf[14 + zone * NUM_SLOTS * 3] = c;
++	}
++	return 0;
++}
++
++// split "<n>=<rest>", returns the index of the macro key or -1
++static int parse_target(const char *s, const char **rest) {
++	if (s[0] < '1' || s[0] > '0' + NUM_MACRO_KEYS || s[1] != '=' || !s[2]) {
++		fprintf(stderr, "error, expected <1-%d>=<...> instead of \"%s\"\n", NUM_MACRO_KEYS, s);
++		return -1;
++	}
++	*rest = s + 2;
++	return s[0] - '1';
++}
++
++// factory settings: M1 to M5 send ctrl+1 to ctrl+5
++static void default_buttons(uint8_t *buf, int profile) {
++	int i;
++	
++	memset(buf, 0, LEN_BUTTONS);
++	buf[0] = 0x08;
++	buf[1] = LEN_BUTTONS;
++	buf[2] = profile - 1;
++	for (i = 0; i < NUM_MACRO_KEYS; i++) {
++		buf[4 + i * 5] = 2;
++		buf[5 + i * 5] = 0xe0;
++		buf[6 + i * 5] = 0x1e + i;
++	}
++}
++
++static int build_key(uint8_t *entry, int idx, const char *what) {
++	char *copy;
++	int r;
++	
++	memset(entry, 0, 5);
++	if (!strcasecmp(what, "off"))
++		return 0;
++	entry[0] = 2;
++	if (!strcasecmp(what, "default")) {
++		entry[1] = 0xe0;
++		entry[2] = 0x1e + idx;
++		return 0;
++	}
++	copy = strdup(what);
++	r = parse_combo(copy, &entry[1], 4);
++	free(copy);
++	return r < 0 ? -1 : 0;
++}
++
++struct macro {
++	uint8_t *buf;
++	int pairs;
++	int gap;          // time to wait before the next event in ms
++	uint8_t down[256];
++};
++
++static int add_pair(struct macro *m, int time, int key) {
++	if (m->pairs == MAX_PAIRS) {
++		fprintf(stderr, "error, the macro is too long, at most %d entries fit. Each press, "
++			"each release and each delay over 635 ms needs one.\n", MAX_PAIRS);
++		return -1;
++	}
++	m->buf[30 + m->pairs * 2] = time;
++	m->buf[31 + m->pairs * 2] = key;
++	m->pairs++;
++	return 0;
++}
++
++static int add_event(struct macro *m, int key, int press) {
++	int gap = m->gap, t;
++	
++	if (m->down[key] == press) {
++		fprintf(stderr, "error, the macro %s: ",
++			press ? "presses a key which is already down" : "releases a key which is not down");
++		fflush(stderr);
++		print_key(key);
++		printf("\n");
++		return -1;
++	}
++	m->down[key] = press;
++	m->gap = DEFAULT_GAP;
++	
++	// longer delays need an extra entry, "key" 2 means a unit of 100 ms
++	if (gap > 635) {
++		if (add_pair(m, gap / 100, 2))
++			return -1;
++		gap %= 100;
++	}
++	t = gap / 5 + (gap % 5 > 1); // rounded like the vendor software
++	if (!t)
++		t = 1;
++	return add_pair(m, t | (press ? 0 : 0x80), key);
++}
++
++static int build_macro(uint8_t *buf, int profile, int idx, const char *events, int loops) {
++	struct macro m;
++	char *copy, *save, *tok;
++	uint8_t combo[8];
++	int i, n, code, trailing = 0, r = -1;
++	
++	memset(buf, 0, LEN_MACRO);
++	buf[0] = 0x09;
++	buf[1] = LEN_MACRO;
++	buf[2] = profile - 1;
++	buf[3] = idx;
++	buf[4] = loops;
++	snprintf((char *)&buf[5], 24, "Pro%d-M%d", profile, idx + 1);
++	
++	memset(&m, 0, sizeof(m));
++	m.buf = buf;
++	m.gap = DEFAULT_GAP;
++	
++	copy = strdup(events);
++	for (tok = strtok_r(copy, " \t", &save); tok; tok = strtok_r(0, " \t", &save)) {
++		n = strlen(tok);
++		if (n > 2 && !strcasecmp(tok + n - 2, "ms") && isdigit((unsigned char)*tok)) {
++			tok[n - 2] = 0;
++			m.gap = parse_num(tok, 5, 25500);
++			if (m.gap < 0) {
++				fprintf(stderr, "error, a delay must be between 5ms and 25500ms\n");
++				goto out;
++			}
++			trailing = 1;
++			continue;
++		}
++		trailing = 0;
++		if (*tok == '+' || *tok == '-') {
++			code = parse_key(tok + 1);
++			if (code < 0) {
++				fprintf(stderr, "error, unknown key \"%s\"\n", tok + 1);
++				goto out;
++			}
++			if (add_event(&m, code, *tok == '+'))
++				goto out;
++			continue;
++		}
++		n = parse_combo(tok, combo, ARRAY_SIZE(combo));
++		if (n < 0)
++			goto out;
++		for (i = 0; i < n; i++)
++			if (add_event(&m, combo[i], 1))
++				goto out;
++		while (n--)
++			if (add_event(&m, combo[n], 0))
++				goto out;
++	}
++	if (!m.pairs) {
++		fprintf(stderr, "error, the macro contains no keys\n");
++		goto out;
++	}
++	if (trailing) {
++		fprintf(stderr, "error, a macro cannot end with a delay, put it at the start instead\n");
++		goto out;
++	}
++	for (i = 0; i < 256; i++)
++		if (m.down[i]) {
++			fprintf(stderr, "error, the macro never releases a key it presses: ");
++			fflush(stderr);
++			print_key(i);
++			printf("\n");
++			goto out;
++		}
++	buf[29] = m.pairs;
++	r = 0;
++out:
++	free(copy);
++	return r;
++}
++
++/*
++ * device access
++ */
++
++static void dump(const char *title, const uint8_t *buf, int len) {
++	int i;
++	
++	printf("%s (%d bytes)", title, len);
++	for (i = 0; i < len; i++)
++		printf("%s%02x", i % 16 ? " " : "\n  ", buf[i]);
++	printf("\n");
++}
++
++static int open_device(const char *usb_path) {
++	char pattern[256];
++	const char *name;
++	glob_t g;
++	int fd;
++	
++	// interface 1 is the one which understands the feature reports
++	snprintf(pattern, sizeof(pattern), "%s/*:1.1/*/hidraw/hidraw*", usb_path);
++	if (glob(pattern, 0, 0, &g) || !g.gl_pathc) {
++		fprintf(stderr, "error, no hidraw device found for %s\n", usb_path);
++		return -1;
++	}
++	name = strrchr(g.gl_pathv[0], '/') + 1;
++	snprintf(pattern, sizeof(pattern), "/dev/%s", name);
++	globfree(&g);
++	
++	fd = open(pattern, O_RDWR);
++	if (fd < 0)
++		fprintf(stderr, "error, cannot open %s: %s%s\n", pattern, strerror(errno),
++			errno == EACCES ? " (root privileges required)" : "");
++	return fd;
++}
++
++static int get_report(int fd, uint8_t id, uint8_t *buf, int len) {
++	memset(buf, 0, len);
++	buf[0] = id;
++	if (ioctl(fd, HIDIOCGFEATURE(len), buf) < 0) {
++		fprintf(stderr, "error reading report 0x%02x: %s\n", id, strerror(errno));
++		return -1;
++	}
++	return 0;
++}
++
++// send a report and wait until the keyboard has processed it
++static int set_report(int fd, const char *title, uint8_t *buf, int len, int dry_run) {
++	static const int delays[] = { 200, 1000, 1500, 2000, 2000, 2000 };
++	uint8_t status[LEN_CONTROL];
++	size_t i;
++	
++	if (dry_run) {
++		dump(title, buf, len);
++		return 0;
++	}
++	if (ioctl(fd, HIDIOCSFEATURE(len), buf) < 0) {
++		fprintf(stderr, "error sending %s: %s\n", title, strerror(errno));
++		return -1;
++	}
++	for (i = 0; i < ARRAY_SIZE(delays); i++) {
++		usleep(delays[i] * 1000);
++		if (get_report(fd, 0x04, status, sizeof(status)))
++			return -1;
++		if (status[1] != 3) {
++			printf("%s sent, keyboard status %d\n", title, status[1]);
++			return 0;
++		}
++	}
++	fprintf(stderr, "error, the keyboard is still busy after sending %s\n", title);
++	return -1;
++}
++
++// select what the next read of a report returns
++static int request(int fd, int profile, int what) {
++	uint8_t buf[LEN_CONTROL] = { 0x04, profile - 1, what };
++	
++	if (ioctl(fd, HIDIOCSFEATURE(sizeof(buf)), buf) < 0) {
++		fprintf(stderr, "error requesting data: %s\n", strerror(errno));
++		return -1;
++	}
++	usleep(300000);
++	return 0;
++}
++
++static int read_buttons(int fd, int profile, uint8_t *buf) {
++	if (request(fd, profile, 0x60) || get_report(fd, 0x08, buf, LEN_BUTTONS))
++		return -1;
++	if (buf[0] != 0x08 || buf[1] != LEN_BUTTONS || buf[2] != profile - 1) {
++		dump("unexpected answer", buf, LEN_BUTTONS);
++		fprintf(stderr, "error, cannot read the current macro keys, nothing has been changed\n");
++		return -1;
++	}
++	return 0;
++}
++
++static int print_macro(int fd, int profile, int idx) {
++	uint8_t buf[LEN_MACRO];
++	int i, t, gap = 0;
++	
++	if (request(fd, profile, idx) || get_report(fd, 0x09, buf, sizeof(buf)))
++		return -1;
++	if (buf[0] != 0x09 || buf[29] > MAX_PAIRS) {
++		dump("unexpected answer", buf, sizeof(buf));
++		return -1;
++	}
++	printf("    loops: %d, events:", buf[4]);
++	for (i = 0; i < buf[29]; i++) {
++		t = buf[30 + i * 2];
++		switch (buf[31 + i * 2]) {
++		case 1: gap += t * 50; break;
++		case 2: gap += t * 100; break;
++		case 3: gap += t * 200; break;
++		default:
++			printf(" %dms %c", gap + (t & 0x7f) * 5, t & 0x80 ? '-' : '+');
++			print_key(buf[31 + i * 2]);
++			gap = 0;
++		}
++	}
++	printf("\n");
++	return 0;
++}
++
++static int print_buttons(int fd, int profile) {
++	static const char *mode[] = { "fixed number of loops", "until a key is pressed", "while held" };
++	uint8_t buf[LEN_BUTTONS], *e;
++	int i, j, r = 0;
++	
++	if (read_buttons(fd, profile, buf))
++		return -1;
++	printf("macro keys of profile %d:\n", profile);
++	for (i = 0; i < NUM_MACRO_KEYS; i++) {
++		e = &buf[4 + i * 5];
++		printf("  M%d: ", i + 1);
++		if (e[0] == 0)
++			printf("off\n");
++		else if (e[0] == 2) {
++			for (j = 1; j < 5 && e[j]; j++) {
++				if (j > 1)
++					printf("+");
++				print_key(e[j]);
++			}
++			printf("\n");
++		} else if (e[0] == 3) {
++			printf("macro, %s\n", e[1] < 3 ? mode[e[1]] : "unknown playback");
++			r |= print_macro(fd, profile, i);
++		} else
++			printf("other function %02x %02x %02x %02x %02x\n", e[0], e[1], e[2], e[3], e[4]);
++	}
++	return r;
++}
++
++void sgk5_list_colors(void) {
++	size_t i;
++	
++	for (i = 0; i < ARRAY_SIZE(colors); i++)
++		printf("%s ", colors[i].name);
++	printf("RRGGBB\n");
++}
++
++int sgk5_run(const char *usb_path, const struct sgk5_opts *o) {
++	uint8_t light[LEN_LIGHT], macro[LEN_MACRO], buttons[LEN_BUTTONS];
++	uint8_t entry[NUM_MACRO_KEYS][5];
++	const char *what;
++	int change_light, key = -1, mkey = -1, loops = 1, mode = 0, fd = -1, r = -1;
++	
++	// check and build everything before the device is touched
++	change_light = o->color || o->effect || o->direction || o->sleep ||
++		o->brightness >= 0 || o->speed >= 0;
++	if (change_light && build_light(light, o))
++		return -1;
++	
++	if (o->key) {
++		key = parse_target(o->key, &what);
++		if (key < 0 || build_key(entry[key], key, what))
++			return -1;
++	}
++	if (o->playback) {
++		if (!o->macro) {
++			fprintf(stderr, "error, -n needs a macro (-m)\n");
++			return -1;
++		}
++		if (!strcasecmp(o->playback, "until"))
++			mode = 1;
++		else if (!strcasecmp(o->playback, "hold"))
++			mode = 2;
++		else if ((loops = parse_num(o->playback, 1, 255)) < 0) {
++			fprintf(stderr, "error, -n must be 1-255, hold or until\n");
++			return -1;
++		}
++	}
++	if (o->macro) {
++		mkey = parse_target(o->macro, &what);
++		if (mkey < 0 || build_macro(macro, o->profile, mkey, what, loops))
++			return -1;
++		if (mkey == key) {
++			fprintf(stderr, "error, -k and -m use the same macro key\n");
++			return -1;
++		}
++		memset(entry[mkey], 0, 5);
++		entry[mkey][0] = 3;
++		entry[mkey][1] = mode;
++	}
++	if (o->read && o->dry_run) {
++		fprintf(stderr, "error, -R needs the keyboard and cannot be combined with -x\n");
++		return -1;
++	}
++	
++	if (!o->dry_run) {
++		fd = open_device(usb_path);
++		if (fd < 0)
++			return -1;
++	}
++	
++	if (o->change_profile) {
++		uint8_t buf[LEN_PROFILE] = { 0x05, LEN_PROFILE, o->profile - 1 };
++		
++		if (set_report(fd, "profile", buf, sizeof(buf), o->dry_run))
++			goto out;
++	}
++	if (change_light && set_report(fd, "light settings", light, sizeof(light), o->dry_run))
++		goto out;
++	
++	if (key >= 0 || mkey >= 0) {
++		// all keys share one report, keep the settings of the others
++		if (o->dry_run) {
++			printf("note: assuming factory settings for the other macro keys\n");
++			default_buttons(buttons, o->profile);
++		} else if (read_buttons(fd, o->profile, buttons))
++			goto out;
++		buttons[3] = 0;
++		if (key >= 0)
++			memcpy(&buttons[4 + key * 5], entry[key], 5);
++		if (mkey >= 0)
++			memcpy(&buttons[4 + mkey * 5], entry[mkey], 5);
++		if (set_report(fd, "macro keys", buttons, sizeof(buttons), o->dry_run))
++			goto out;
++		if (mkey >= 0 && set_report(fd, "macro", macro, sizeof(macro), o->dry_run))
++			goto out;
++	}
++	if (o->read && print_buttons(fd, o->profile))
++		goto out;
++	r = 0;
++out:
++	if (fd >= 0)
++		close(fd);
++	return r;
++}
+diff --git a/sgk5.h b/sgk5.h
+new file mode 100644
+index 0000000..88cc5af
+--- /dev/null
++++ b/sgk5.h
+@@ -0,0 +1,34 @@
++/*
++ * Support for the Sharkoon SKILLER SGK5 [1017:a002], see PROTOCOL-SGK5.md
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#ifndef SGK5_H
++#define SGK5_H
++
++struct sgk5_opts {
++	int profile;          // 1-3
++	int change_profile;   // switch to this profile
++	int dry_run;          // print packets, do not touch the device
++	int read;             // print the current macro key assignment
++	int brightness;       // 0-10, -1 = not set
++	int speed;            // 0-4, -1 = not set
++	const char *color;    // one or six colors
++	const char *effect;
++	const char *direction;
++	const char *sleep;    // minutes
++	const char *key;      // "<n>=<combination>"
++	const char *macro;    // "<n>=<events>"
++	const char *playback; // 1-255, "hold" or "until"
++};
++
++void sgk5_list_colors(void);
++
++// usb_path: sysfs directory of the USB device, may be 0 in a dry run
++int sgk5_run(const char *usb_path, const struct sgk5_opts *o);
++
++#endif
+diff --git a/skiller-ctl.c b/skiller-ctl.c
+index 23c033d..04d622b 100644
+--- a/skiller-ctl.c
++++ b/skiller-ctl.c
+@@ -28,18 +28,23 @@
+ #include <libusb.h>
+ #include <errno.h>
+ 
++#include "sgk5.h"
++
+ #ifdef DEBUG
+ #define DBG(x, ...) printf(x, __VA_ARGS__)
+ #else
+ #define DBG(x, ...)
+ #endif
+ 
++// device uses the protocol implemented in sgk5.c
++#define FEATURE_SGK5 (1<<0)
++
+ struct kbd_type {
+ 	char *name; // description
+ 	uint16_t vendor_id; // USB vendor ID
+ 	uint16_t product_id; // USB product ID
+ 	
+-	unsigned int features; // (unused)
++	unsigned int features; // FEATURE_*
+ 	unsigned int *polling_rates; // supported polling rates
+ 	char **colors; // supported colors
+ 	
+@@ -70,6 +75,13 @@ struct kbd_type kbd_types[] = {
+ 		
+ 		.windows_key_off = 0x01,
+ 	},
++	{
++		.name = "SKILLER SGK5",
++		.vendor_id = 0x1017,
++		.product_id = 0xa002,
++		
++		.features = FEATURE_SGK5,
++	},
+ 	{0},
+ };
+ 
+@@ -92,11 +104,30 @@ void show_help(char **argv) {
+ 	fprintf(stderr, "  -r <number>       change polling rate to: 125, 250, 500 or 1000 Hz\n");
+ 	fprintf(stderr, "  -w <number>       windows key on (1) or off (0)\n");
+ 	fprintf(stderr, "\n");
++	fprintf(stderr, "SKILLER SGK5 only (supports -a, -b, -c, -C, -d, -l and -p from above, too):\n");
++	fprintf(stderr, "\n");
++	fprintf(stderr, "  -c <color(s)>     one color or six for the zones from left to right, separated\n");
++	fprintf(stderr, "                    by commas, as name or RRGGBB\n");
++	fprintf(stderr, "  -D <direction>    left or right, for the effects wave and marquee\n");
++	fprintf(stderr, "  -e <effect>       static, breathe, cycle, wave, marquee, breathe-rgb or\n");
++	fprintf(stderr, "                    breathe-presets\n");
++	fprintf(stderr, "  -k <n>=<keys>     macro key n (1-5) sends up to four keys, e.g. 1=ctrl+alt+t,\n");
++	fprintf(stderr, "                    or is \"off\" or \"default\"\n");
++	fprintf(stderr, "  -m <n>=<events>   macro key n plays a macro, e.g. \"2=ctrl+c 500ms ctrl+v\",\n");
++	fprintf(stderr, "                    +key only presses and -key only releases a key\n");
++	fprintf(stderr, "  -n <playback>     repeat the macro 1-255 times (default: 1), while the key is\n");
++	fprintf(stderr, "                    held (hold) or until another key is pressed (until)\n");
++	fprintf(stderr, "  -R                read and print the macro keys of the profile\n");
++	fprintf(stderr, "  -s <number>       speed of the effect between 0 and 4 (default: 2)\n");
++	fprintf(stderr, "  -S <minutes>      turn the light off when idle: 0 (never, default), 5, ..., 30\n");
++	fprintf(stderr, "  -x                dry run, only print what would be sent to a SGK5\n");
++	fprintf(stderr, "\n");
+ }
+ 
+ // look for and print supported devices and return the libusb handle and the kbd_type of the chosen device
+ static void browse_devices(libusb_device **devices, uint8_t device, libusb_device_handle **dev_handle, 
+-						struct kbd_type **kbd_type, uint8_t list_devices, uint8_t always_power_on) {
++						struct kbd_type **kbd_type, uint8_t list_devices, uint8_t always_power_on,
++						char *usb_path, size_t usb_path_len) {
+ 	struct libusb_device_descriptor desc;
+ 	struct kbd_type *p;
+ 	int r, i, c;
+@@ -145,6 +176,9 @@ static void browse_devices(libusb_device **devices, uint8_t device, libusb_devic
+ 				if (list_devices)
+ 					printf("\tpath: %s/", power_file);
+ 				
++				if (supported && i == device)
++					snprintf(usb_path, usb_path_len, "%s", power_file);
++				
+ 				sprintf(&power_file[count], "/power/level");
+ 			}
+ 			
+@@ -169,9 +203,12 @@ static void browse_devices(libusb_device **devices, uint8_t device, libusb_devic
+ 					}
+ 				}
+ 				
+-				r = libusb_open(devices[c], dev_handle);
+-				if (r < 0) {
+-					printf("error opening device: %s\n", libusb_strerror(r));
++				// the SGK5 is accessed through hidraw instead
++				if (!(p->features & FEATURE_SGK5)) {
++					r = libusb_open(devices[c], dev_handle);
++					if (r < 0) {
++						printf("error opening device: %s\n", libusb_strerror(r));
++					}
+ 				}
+ 			}
+ 			i++;
+@@ -202,6 +239,10 @@ int main(int argc, char **argv) {
+ 	char list_devices;
+ 	char list_colors;
+ 	char always_power_on;
++	char brightness_effect;
++	char change_sgk5;
++	char usb_path[128];
++	struct sgk5_opts sgk5;
+ 	
+ 	color = 0;
+ 	kbd_type = 0;
+@@ -215,8 +256,14 @@ int main(int argc, char **argv) {
+ 	change_profile = 0;
+ 	change_setting = 0;
+ 	change_polling = 0;
++	brightness_effect = 0;
++	change_sgk5 = 0;
++	usb_path[0] = 0;
++	memset(&sgk5, 0, sizeof(sgk5));
++	sgk5.brightness = -1;
++	sgk5.speed = -1;
+ 	
+-	while ((opt = getopt(argc, argv, "ab:Bc:Cd:hilp:r:w:")) != -1) {
++	while ((opt = getopt(argc, argv, "ab:Bc:Cd:D:e:hik:lm:n:p:r:Rs:S:w:x")) != -1) {
+ 		switch (opt) {
+ 		case 'a':
+ 			always_power_on = 1;
+@@ -232,14 +279,17 @@ int main(int argc, char **argv) {
+ 				show_help(argv);
+ 				exit(1);
+ 			}
++			sgk5.brightness = brightness;
+ 			change_led = 1;
+ 			break;
+ 		case 'B':
+ 			brightness = 0x0b;
++			brightness_effect = 1;
+ 			change_led = 1;
+ 			break;
+ 		case 'c':
+ 			color = strdup(optarg);
++			sgk5.color = color;
+ 			change_led = 1;
+ 			break;
+ 		case 'C':
+@@ -257,16 +307,37 @@ int main(int argc, char **argv) {
+ 				exit(1);
+ 			}
+ 			break;
++		case 'D':
++			sgk5.direction = optarg;
++			change_sgk5 = 1;
++			break;
++		case 'e':
++			sgk5.effect = optarg;
++			change_sgk5 = 1;
++			break;
+ 		case 'h':
+ 			show_help(argv);
+ 			exit(0);
+ 		case 'i':
+ 			brightness = 0x0c;
++			brightness_effect = 1;
+ 			change_led = 1;
+ 			break;
++		case 'k':
++			sgk5.key = optarg;
++			change_sgk5 = 1;
++			break;
+ 		case 'l':
+ 			list_devices = 1;
+ 			break;
++		case 'm':
++			sgk5.macro = optarg;
++			change_sgk5 = 1;
++			break;
++		case 'n':
++			sgk5.playback = optarg;
++			change_sgk5 = 1;
++			break;
+ 		case 'p':
+ 			if (sscanf(optarg, "%hhu", &profile_idx) != 1) {
+ 				fprintf(stderr, "error, cannot parse \"%s\" for profile selection\n", optarg);
+@@ -288,6 +359,22 @@ int main(int argc, char **argv) {
+ 			}
+ 			change_polling = 1;
+ 			break;
++		case 'R':
++			sgk5.read = 1;
++			change_sgk5 = 1;
++			break;
++		case 's':
++			if (sscanf(optarg, "%d", &sgk5.speed) != 1 || sgk5.speed < 0 || sgk5.speed > 4) {
++				fprintf(stderr, "error, choose a speed between 0 and 4\n");
++				show_help(argv);
++				exit(1);
++			}
++			change_sgk5 = 1;
++			break;
++		case 'S':
++			sgk5.sleep = optarg;
++			change_sgk5 = 1;
++			break;
+ 		case 'w':
+ 			if (sscanf(optarg, "%hhu", &windows_key_state) != 1) {
+ 				fprintf(stderr, "error, cannot parse \"%s\" for windows key state\n", optarg);
+@@ -301,6 +388,9 @@ int main(int argc, char **argv) {
+ 			}
+ 			change_setting = 1;
+ 			break;
++		case 'x':
++			sgk5.dry_run = 1;
++			break;
+ 		default:
+ 			show_help(argv);
+ 			exit(1);
+@@ -308,12 +398,23 @@ int main(int argc, char **argv) {
+ 	}
+ 	
+ 	if (!change_led && !change_profile && !change_setting && !change_polling &&
+-		!list_devices && !list_colors && !always_power_on)
++		!list_devices && !list_colors && !always_power_on && !change_sgk5)
+ 	{
+ 		show_help(argv);
+ 		exit(0);
+ 	}
+ 	
++	sgk5.profile = profile_idx;
++	sgk5.change_profile = change_profile;
++	
++	if (sgk5.dry_run) {
++		if (change_setting || change_polling || brightness_effect) {
++			fprintf(stderr, "error, the options -B, -i, -r and -w are not supported by the SGK5\n");
++			return 1;
++		}
++		return sgk5_run(0, &sgk5) ? 1 : 0;
++	}
++	
+ 	r = libusb_init(&ctx);
+ 	if(r < 0) {
+ 		fprintf(stderr, "error initializing libusb: %s\n", libusb_strerror(r));
+@@ -333,7 +434,28 @@ int main(int argc, char **argv) {
+ 	/* look for and print supported devices and return the libusb handle and
+ 	 * the kbd_type of the chosen device
+ 	 */
+-	browse_devices(devices, device, &dev_handle, &kbd_type, list_devices, always_power_on);
++	browse_devices(devices, device, &dev_handle, &kbd_type, list_devices, always_power_on,
++		usb_path, sizeof(usb_path));
++	
++	if (kbd_type && (kbd_type->features & FEATURE_SGK5)) {
++		libusb_free_device_list(devices, 1);
++		libusb_exit(ctx);
++		
++		if (change_setting || change_polling || brightness_effect) {
++			fprintf(stderr, "error, the options -B, -i, -r and -w are not supported by the SGK5\n");
++			return 1;
++		}
++		if (list_colors)
++			sgk5_list_colors();
++		if (change_led || change_profile || change_sgk5)
++			return sgk5_run(usb_path, &sgk5) ? 1 : 0;
++		return 0;
++	}
++	
++	if (change_sgk5) {
++		fprintf(stderr, "error, this option is only supported by the SKILLER SGK5\n");
++		return 1;
++	}
+ 	
+ 	if (!dev_handle) {
+ 		fprintf(stderr, "error, requested device not found\n");
