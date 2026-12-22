@@ -1,0 +1,127 @@
+From c1cd88e737cf121340c0c4d54f3e8e5948b2f07d Mon Sep 17 00:00:00 2001
+From: x <x>
+Date: Sun, 20 Dec 2026 23:59:26 +0100
+Subject: [PATCH] roccat: add Roccat Kone [+] (1e7d:2d51)
+
+---
+ data/devices/roccat-kone-plus.device |  5 ++++
+ src/driver-roccat.c                  | 45 +++++++++++++++++++++-------
+ 2 files changed, 40 insertions(+), 10 deletions(-)
+ create mode 100644 data/devices/roccat-kone-plus.device
+
+diff --git a/data/devices/roccat-kone-plus.device b/data/devices/roccat-kone-plus.device
+new file mode 100644
+index 0000000..3fb5fc9
+--- /dev/null
++++ b/data/devices/roccat-kone-plus.device
+@@ -0,0 +1,5 @@
++[Device]
++Name=Roccat Kone [+]
++DeviceMatch=usb:1e7d:2d51
++Driver=roccat
++DeviceType=mouse
+diff --git a/src/driver-roccat.c b/src/driver-roccat.c
+index 48783c2..8fbbb76 100644
+--- a/src/driver-roccat.c
++++ b/src/driver-roccat.c
+@@ -55,6 +55,8 @@
+ 
+ #define ROCCAT_MAX_MACRO_LENGTH		500
+ 
++#define ROCCAT_PRODUCT_ID_KONE_PLUS		0x2d51
++
+ struct roccat_settings_report {
+ 	uint8_t reportID;
+ 	uint8_t report_length;
+@@ -98,6 +100,11 @@ struct roccat_data {
+ 	uint8_t profiles[(ROCCAT_PROFILE_MAX + 1)][ROCCAT_REPORT_SIZE_PROFILE];
+ 	struct roccat_settings_report settings[(ROCCAT_PROFILE_MAX + 1)];
+ 	struct roccat_macro macros[(ROCCAT_PROFILE_MAX + 1)][(ROCCAT_BUTTON_MAX + 1)];
++
++	/* sensor resolution encoding: raw value * dpi_step = DPI */
++	unsigned int dpi_step;
++	unsigned int dpi_min;
++	unsigned int dpi_max;
+ };
+ 
+ struct roccat_button_mapping {
+@@ -608,15 +615,17 @@ roccat_write_resolution(struct ratbag_resolution *resolution)
+ 	const unsigned int dpi_x = resolution->dpi_x;
+ 	const unsigned int dpi_y = resolution->dpi_y;
+ 
+-	if (dpi_x < 200 || dpi_x > 8200 || dpi_x % 50)
++	if (dpi_x < drv_data->dpi_min || dpi_x > drv_data->dpi_max ||
++	    dpi_x % drv_data->dpi_step)
+ 		return -EINVAL;
+-	if (dpi_y < 200 || dpi_y > 8200 || dpi_y % 50)
++	if (dpi_y < drv_data->dpi_min || dpi_y > drv_data->dpi_max ||
++	    dpi_y % drv_data->dpi_step)
+ 		return -EINVAL;
+ 
+ 	settings_report = &drv_data->settings[profile->index];
+ 
+-	settings_report->xres[resolution->index] = dpi_x / 50;
+-	settings_report->yres[resolution->index] = dpi_y / 50;
++	settings_report->xres[resolution->index] = dpi_x / drv_data->dpi_step;
++	settings_report->yres[resolution->index] = dpi_y / drv_data->dpi_step;
+ 
+ 	buf = (uint8_t*)settings_report;
+ 
+@@ -682,8 +691,8 @@ roccat_read_profile(struct ratbag_profile *profile)
+ 	profile->hz = report_rate;
+ 
+ 	ratbag_profile_for_each_resolution(profile, resolution) {
+-		dpi_x = setting_report->xres[resolution->index] * 50;
+-		dpi_y = setting_report->yres[resolution->index] * 50;
++		dpi_x = setting_report->xres[resolution->index] * drv_data->dpi_step;
++		dpi_y = setting_report->yres[resolution->index] * drv_data->dpi_step;
+ 		if (!(setting_report->dpi_mask & (1 << resolution->index))) {
+ 			/* the profile is disabled, overwrite it */
+ 			dpi_x = 0;
+@@ -695,12 +704,11 @@ roccat_read_profile(struct ratbag_profile *profile)
+ 					  RATBAG_RESOLUTION_CAP_SEPARATE_XY_RESOLUTION);
+ 		resolution->is_active = (resolution->index == setting_report->current_dpi);
+ 
+-		ratbag_resolution_set_dpi_list_from_range(resolution, 200, 8200);
++		ratbag_resolution_set_dpi_list_from_range(resolution,
++							  drv_data->dpi_min,
++							  drv_data->dpi_max);
+ 	}
+ 
+-	ratbag_profile_for_each_button(profile, button)
+-		roccat_read_button(button);
+-
+ 	buf = drv_data->profiles[profile->index];
+ 	roccat_set_config_profile(device, profile->index, ROCCAT_CONFIG_KEY_MAPPING);
+ 	rc = ratbag_hidraw_get_feature_report(device, ROCCAT_REPORT_ID_KEY_MAPPING,
+@@ -719,6 +727,11 @@ roccat_read_profile(struct ratbag_profile *profile)
+ 	log_raw(device->ratbag, "profile: %d %s:%d\n",
+ 		buf[2],
+ 		__FILE__, __LINE__);
++
++	/* the button actions are decoded from the key mapping report,
++	 * so it has to be read before the buttons */
++	ratbag_profile_for_each_button(profile, button)
++		roccat_read_button(button);
+ }
+ 
+ static int
+@@ -741,6 +754,18 @@ roccat_probe(struct ratbag_device *device)
+ 	drv_data = zalloc(sizeof(*drv_data));
+ 	ratbag_set_drv_data(device, drv_data);
+ 
++	if (device->ids.product == ROCCAT_PRODUCT_ID_KONE_PLUS) {
++		/* Kone[+]: 100 DPI steps, up to 6000 DPI */
++		drv_data->dpi_step = 100;
++		drv_data->dpi_min = 100;
++		drv_data->dpi_max = 6000;
++	} else {
++		/* Kone XTD: 50 DPI steps, 200 to 8200 DPI */
++		drv_data->dpi_step = 50;
++		drv_data->dpi_min = 200;
++		drv_data->dpi_max = 8200;
++	}
++
+ 	/* profiles are 0-indexed */
+ 	ratbag_device_init_profiles(device,
+ 				    ROCCAT_PROFILE_MAX + 1,

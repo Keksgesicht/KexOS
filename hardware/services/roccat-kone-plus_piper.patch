@@ -1,0 +1,23 @@
+From 737da2245f47a11d33bf472a761c5e3ea9cca4f2 Mon Sep 17 00:00:00 2001
+From: x <x>
+Date: Mon, 21 Dec 2026 00:07:39 +0100
+Subject: [PATCH] svg: use the Kone XTD drawing for the Roccat Kone [+]
+ (1e7d:2d51)
+
+---
+ data/svgs/svg-lookup.ini | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/data/svgs/svg-lookup.ini b/data/svgs/svg-lookup.ini
+index 19cebcd..d95a434 100644
+--- a/data/svgs/svg-lookup.ini
++++ b/data/svgs/svg-lookup.ini
+@@ -263,7 +263,7 @@ DeviceMatch=usb:1e7d:2dc2;usb:1e7d:2dbe
+ Svg=roccat-kone-pure.svg
+ 
+ [Roccat Kone XTD]
+-DeviceMatch=usb:1e7d:2e22
++DeviceMatch=usb:1e7d:2e22;usb:1e7d:2d51
+ Svg=roccat-kone-xtd.svg
+ 
+ [SteelSeries Kinzu V2]
