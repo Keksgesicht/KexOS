@@ -1,6 +1,8 @@
-{ config, pkgs, username, isDesktop, ... }:
+{ config, pkgs, pkgs-stable, username, isDesktop, ... }:
 
 let
+  pkgo = pkgs-stable {};
+
   kill-exe = "${pkgs.util-linux.bin}/bin/kill";
   sleep-exe = "${pkgs.coreutils}/bin/sleep";
   my-kill = pkgs.writeShellScriptBin "my_kill" ''
@@ -31,7 +33,7 @@ in
 
   users.users."${username}".packages = with pkgs; [
     binutils
-    binwalk
+    pkgo.binwalk
     dig
     fd
     file

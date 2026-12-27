@@ -104,14 +104,11 @@ in
 {
   nixpak."${name}" = {
     wrapper = {
-      packages = (with pkgo; [
-        # workaround with own dbus session for Steam runtime
-        dbus
-      ]) ++ [
+      packages = [
         # Steam
-        { package = steamPkg; binName = "steam"; appFile = [ {
-          dst = "com.valvesoftware.Steam"; args.prepend = "dbus-run-session";
-        } ]; }
+        { package = steamPkg; binName = "steam"; appFile = [
+          { dst = "com.valvesoftware.Steam"; }
+        ]; }
         pkgl.steamcmd
 
         # Heroic Games Launcher
@@ -144,6 +141,7 @@ in
       ++ gameTools pkgl
       ;
       variables = {
+        TZ = config.time.timeZone;
         PULSE_SINK = "recording_out_sink";
         MANGOHUD_CONFIGFILE = "${home-dir}/.config/MangoHud/live.conf";
         XDG_DOCUMENTS_DIR = "${home-dir}/Documents/Gaming";
@@ -190,9 +188,6 @@ in
         "/etc/lsb-release"
         "/etc/os-release"
         "/etc/zoneinfo"
-
-        # workaround with own dbus session for Steam runtime
-        "/etc/dbus-1/session.conf"
 
         [ "${pkgMachineID}" "/etc/machine-id" ]
         [ "${pkgPasswd}" "/etc/passwd" ]
