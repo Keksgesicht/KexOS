@@ -12,7 +12,9 @@ in
 {
   nixpak."${name}" = {
     wrapper.packages = [
-      { package = pkgs.firefox; binName = "firefox"; }
+      { package = pkgs.firefox; binName = "firefox"; appFile = [
+        { dropWMClass = true; }
+      ];}
     ];
 
     dbus.policies = {

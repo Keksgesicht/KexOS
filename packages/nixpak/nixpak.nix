@@ -38,6 +38,10 @@ let
         type = types.str;
         default = "";
       };
+      dropWMClass = lib.mkOption {
+        type = types.bool;
+        default = false;
+      };
     };
   }));
   pkgWrapOpts = types.submodule ({ config, ... }: {
@@ -431,6 +435,10 @@ let
               sed -i '/^Exec=/s/${af.args.remove}//g' \
                "$out/share/applications/${af.dst}.desktop"
             fi
+            ${lib.optionalString af.dropWMClass ''
+              sed -i '/^StartupWMClass=/d' \
+               "$out/share/applications/${af.dst}.desktop"
+            ''}
             sed -i '/^Exec=/s/%[uU]/@@u %U @@/g' \
                "$out/share/applications/${af.dst}.desktop"
             sed -i '/^Exec=/s/%F/@@u %F @@/g' \
