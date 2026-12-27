@@ -13,6 +13,7 @@ let
     name = "epson-gt-x750.conf";
     destination = "/etc/sane.d/epson-gt-x750.conf";
     text = "usb 0x04b8 0x0119";
+    passthru.saneBackendNames = [];
   };
 in
 {
