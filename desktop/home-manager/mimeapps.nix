@@ -4,8 +4,6 @@ let
   officeMS   = "application/vnd.openxmlformats-officedocument";
   officeOpen = "application/vnd.oasis.opendocument";
 
-  LibreOffice = "org.libreoffice.LibreOffice";
-
   textEditor  = "org.kde.kate.desktop";
   imageViewer = "org.kde.gwenview.desktop";
   audioViewer = "vlc.desktop";
@@ -13,7 +11,7 @@ let
   webBrowser  = "librewolf.desktop";
 
   metaApps = [
-    "fr.romainvigier.MetadataCleaner.desktop"
+    "io.gitlab.metadatacleaner.metadatacleaner.desktop"
     "org.gnome.Meld.desktop"
     "org.kde.kate.desktop"
     "org.kde.kwrite.desktop"
@@ -35,16 +33,20 @@ let
     "vlc.desktop"
   ];
   webBrowserList = [
-    "WebViewer.desktop"
-    "com.github.Eloston.UngoogledChromium.desktop"
+    "chromium-browser.desktop"
     "firefox.desktop"
     "librewolf.desktop"
+    "WebViewer.desktop"
   ];
 in
 {
   # ~/.config/mimeapps.list
-  # https://github.com/nix-community/home-manager/issues/1213
-  #xdg.configFile."mimeapps.list".force = true;
+  # ~/.local/share/applications/mimeapps.list
+
+  # KService >= 6.5 needs the resolved path to end in "/mimeapps.list".
+  # "executable" makes home-manager copy the file instead of symlinking it.
+  xdg.configFile."mimeapps.list".executable = true;
+  xdg.dataFile."applications/mimeapps.list".executable = true;
 
   # https://nix-community.github.io/home-manager/options.xhtml#opt-xdg.mimeApps.enable
   xdg.mimeApps = {
@@ -62,13 +64,14 @@ in
       "application/x-compressed-tar" = "org.kde.ark.desktop";
       "application/x-executable"     = "org.kde.okteta.desktop";
       "application/x-shellscript"    = textEditor;
+      "application/x-xopp"           = "com.github.xournalpp.xournalpp.desktop";
       "application/x-zerosize"       = textEditor;
 
-      "${officeMS}.presentationml.presentation" = "${LibreOffice}.impress.desktop";
-      "${officeMS}.spreadsheetml.sheet"         = "${LibreOffice}.calc.desktop";
-      "${officeMS}.wordprocessingml.document"   = "${LibreOffice}.writer.desktop";
+      "${officeMS}.presentationml.presentation" = "impress.desktop";
+      "${officeMS}.spreadsheetml.sheet"         = "calc.desktop";
+      "${officeMS}.wordprocessingml.document"   = "writer.desktop";
 
-      "${officeOpen}.spreadsheet" = "${LibreOffice}.calc.desktop";
+      "${officeOpen}.spreadsheet" = "calc.desktop";
 
       "text/html"       = webBrowser;
       "text/javascript" = textEditor;
@@ -78,7 +81,7 @@ in
       "text/x-c++src"   = textEditor;
       "text/x-csrc"     = textEditor;
       "text/x-makefile" = textEditor;
-      "text/x-patch"    = "org.gnome.meld.desktop";
+      "text/x-patch"    = "org.gnome.Meld.desktop";
       "text/x-python"   = textEditor;
       "text/x-tex"      = textEditor;
 
@@ -122,13 +125,15 @@ in
       "application/pdf" = webBrowserList ++ [
         "com.github.jeromerobert.pdfarranger.desktop"
         "com.github.xournalpp.xournalpp.desktop"
-        "fr.romainvigier.MetadataCleaner.desktop"
+        "io.gitlab.metadatacleaner.metadatacleaner.desktop"
         "io.github.pympress.desktop"
         "org.inkscape.Inkscape.desktop"
         "org.kde.okular.desktop"
       ];
       "application/xhtml+xml" = metaApps ++ webBrowserList;
-      "application/xml" = metaApps;
+      "application/xml" = metaApps ++ [
+        "com.github.xournalpp.xournalpp.desktop"
+      ];
       "application/zip" = metaApps;
       "application/gzip" = metaApps ++ [
         "com.github.xournalpp.xournalpp.desktop"
@@ -137,6 +142,9 @@ in
       "application/x-compressed-tar" = metaApps;
       "application/x-executable"     = metaApps;
       "application/x-shellscript"    = metaApps;
+      "application/x-xopp"           = metaApps ++ [
+        "com.github.xournalpp.xournalpp.desktop"
+      ];
       "application/x-zerosize"       = metaApps;
 
       "text/html"       = metaApps ++ webBrowserList;
