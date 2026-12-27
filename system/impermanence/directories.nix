@@ -4,20 +4,22 @@
 let
   link-dir = "/mnt/user";
 
-  mkBootBind = (dir: {
+  mkBootBind = (dir: needed: {
     device = "${ssd-mnt}${dir}";
     fsType = "none";
     options = [ "bind" "nofail" "x-gvfs-hide" ];
-    depends = [ "${ssd-mnt}" "/" ];
-    neededForBoot = true;
+    depends = [ ssd-mnt "/" ];
+    neededForBoot = needed;
   });
 
   etc-nmsc = "/etc/NetworkManager/system-connections";
+  lib-con  = "/var/lib/containers";
   nm-state-file = "/var/lib/NetworkManager/NetworkManager.state";
 in
 {
   fileSystems = {
-    "${etc-nmsc}" = mkBootBind "${etc-nmsc}";
+    "${etc-nmsc}" = mkBootBind "${etc-nmsc}" true;
+    "${lib-con}"  = mkBootBind "${lib-con}"  false;
   };
 
   # https://github.com/nix-community/impermanence
