@@ -4,12 +4,12 @@ update_info=kwinrules.upd:replace-placement-string-to-enum,kwinrules.upd:use-vir
 [1]
 Description=Window settings for thunderbird
 above=true
+decorationpolicy=none
+decorationpolicyrule=3
 desktops=\\0
 desktopsrule=3
 ignoregeometry=true
 ignoregeometryrule=2
-noborder=true
-noborderrule=3
 position=2,2
 positionrule=3
 size=1613,2122
@@ -20,14 +20,14 @@ wmclassmatch=1
 
 [2]
 Description=Window settings for WebViewer
+decorationpolicy=none
+decorationpolicyrule=3
 desktopfile=WebViewer
 desktopfilerule=2
 desktops=\\0
 desktopsrule=3
 ignoregeometry=true
 ignoregeometryrule=2
-noborder=true
-noborderrule=3
 position=1616,0
 positionrule=3
 size=2222,1304
@@ -40,12 +40,12 @@ wmclassmatch=1
 Description=Window settings for ferdium
 above=true
 clientmachine=localhost
+decorationpolicy=none
+decorationpolicyrule=3
 desktops=\\0
 desktopsrule=3
 ignoregeometry=true
 ignoregeometryrule=2
-noborder=true
-noborderrule=3
 position=1617,1307
 positionrule=3
 size=1255,817
@@ -76,10 +76,10 @@ wmclassmatch=1
 
 [5]
 Description=Window settings for firefox
+decorationpolicy=none
+decorationpolicyrule=3
 ignoregeometry=true
 ignoregeometryrule=2
-noborder=true
-noborderrule=3
 position=64,2162
 positionrule=3
 size=1621,1436
@@ -150,6 +150,33 @@ titlematch=2
 types=1
 windowrole=msgcompose
 
+[10]
+Description=Window settings for com.github.hluk.copyq
+above=true
+aboverule=3
+excludefromcapture=true
+excludefromcapturerule=3
+fsplevelrule=2
+layer=popup
+layerrule=2
+types=1
+wmclass=copyq com.github.hluk.copyq
+wmclasscomplete=true
+wmclassmatch=1
+
+[11]
+Description=Window settings for org.gnupg.pinentry-qt
+above=true
+aboverule=3
+excludefromcapture=true
+excludefromcapturerule=3
+fsplevelrule=2
+layer=popup
+layerrule=2
+types=1
+wmclass=pinentry-qt org.gnupg.pinentry-qt
+wmclasscomplete=true
+wmclassmatch=1
+
 [General]
-count=9
-rules=1,2,3,4,5,6,7,8,9
+Order=1,2,3,4,5,6,7,8,9,10,11

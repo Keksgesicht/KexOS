@@ -39,6 +39,7 @@ in
         (bindHomeDir name "/.config/copyq")
         (bindHomeDir name "/.config/GIMP")
         (bindHomeDir name "/.config/inkscape")
+        (bindHomeDir name "/.local/share/copyq")
       ];
     };
   };
