@@ -18,7 +18,11 @@
  *     Compiler ID      "INTL"
  *     Compiler Version 0x20120913 (538052883)
  */
-DefinitionBlock ("", "DSDT", 2, "AMD", "A M I ", 0x03242016)
+/*
+ * The kernel silently skips a replacement unless its OEM revision is higher
+ * than the original's. Therefore, we raised the number by one.
+ */
+DefinitionBlock ("", "DSDT", 2, "AMD", "A M I ", 0x03242017)
 {
     /*
      * iASL Warning: There were 2 external control methods found during

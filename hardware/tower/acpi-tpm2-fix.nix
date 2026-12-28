@@ -1,4 +1,4 @@
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   tpmAcpiInitrd = pkgs.runCommand "acpi-tpm2-override.cpio" {
@@ -19,23 +19,24 @@ let
   '';
 in
 {
-  # disable systemd unit to reduce boot time while testing
-  systemd.tpm2.enable = false;
-  boot.initrd.systemd.tpm2.enable = lib.mkForce false;
+  config = lib.mkMerge [
+    # enable only for non-specialised boot entry
+    (lib.mkIf (config.specialisation != {}) {
+      # override ACPI tables
+      boot.initrd.prepend = lib.mkBefore [ "${tpmAcpiInitrd}" ];
 
-  boot = {
-    # override ACPI tables
-    initrd.prepend = lib.mkBefore [ "${tpmAcpiInitrd}" ];
+      # Linux marks NVS memory as busy, so tpm_crb can't claim it.
+      # Memory marked "reserved" isn't busy, so convert just
+      # those 32 KiB (type 4 is NVS, type 2 is reserved):
+      boot.kernelParams = [
+        "memmap=0x8000%0x78e37000-4+2"
+      ];
+    })
 
-    kernelParams = [
-      # https://github.com/mrnossiom/dotfiles/blob/4114457a7070f0fe3b306520cf7ffb9cafc11d85/modules/nixos/asus-zenbook-ux3402za-sound.nix
-      "acpi.debug_level=0x2"
-      "acpi.debug_layer=0xFFFFFFFF"
-      /*
-      # tell the kernel to report a version of Windows
-      "acpi_osi=\"Windows 2015\""
-      "acpi_os_name=\"Microsoft Windows NT\""
-      */
-    ];
-  };
+    # disable systemd unit to reduce boot time when TPM is not useable
+    (lib.mkIf (config.specialisation == {}) {
+      systemd.tpm2.enable = false;
+      boot.initrd.systemd.tpm2.enable = lib.mkForce false;
+    })
+  ];
 }

@@ -1,24 +1,14 @@
 { lib, ssd-mnt, ssd-name, hdd-mnt, hdd-name, nvm-mnt, nvm-name, ... }:
 
 let
-  /*
-   * fTPM not working under Linux
-   * TEMPORARY SOLUTION (throwing away single drives without thinking should work and I can still use Wake on LAN)
-   * find -L /dev/disk -samefile /dev/sdh2
-   * dd status=progress bs=2048 if=/etc/nixos/secrets/keys/luks/main of=/dev/sdh2 seek=0
-   */
-
   ssd-numbers = [ 1 2 ];
   ssd-label   = "/dev/disk/by-label/${ssd-name}";
-  ssd-keyfile = "/dev/disk/by-partuuid/c58965ae-8061-714c-94ef-11c57da14a63";
 
   hdd-numbers = [ 1 3 4 ];
   hdd-label   = "/dev/disk/by-label/${hdd-name}";
-  hdd-keyfile = "/dev/disk/by-partuuid/3375b91e-8e21-7e46-ad42-fcdc11b8858a";
 
   nvm-numbers = [ 1 3 4 5 ];
   nvm-label   = "/dev/disk/by-label/${nvm-name}";
-  nvm-keyfile = "/dev/disk/by-partuuid/7bf59cfb-f4ea-c047-84b0-8b7ac74d76a4";
 
   list2luksdev = builtins.listToAttrs (map (num:
     let
@@ -28,19 +18,18 @@ let
       name = "main${n}";
       value = {
         device = "${ssd-label}${n}";
-        keyFile = ssd-keyfile;
-        keyFileSize = 2048;
+        crypttabExtraOpts = [ "tpm2-device=auto" ];
         bypassWorkqueues = true;
       };
     }
   ) ssd-numbers);
 
   inherit (lib.lists) forEach;
-  list2crypttab = (name: label: keyfile: numbers: opts: forEach numbers (num:
+  list2crypttab = (name: label: numbers: opts: forEach numbers (num:
     let
       n = toString num;
     in
-    "${name}${n}  ${label}${n}  ${keyfile}  ${opts}"
+    "${name}${n}  ${label}${n}  -  ${opts}"
   ));
 
   noWorkqueues = "no-read-workqueue,no-write-workqueue";
@@ -50,12 +39,12 @@ let
   str4crypttab = builtins.concatStringsSep "\n" (
     (
       list2crypttab
-      hdd-name hdd-label hdd-keyfile hdd-numbers
-      "nofail,keyfile-size=2048"
+      hdd-name hdd-label hdd-numbers
+      "nofail,tpm2-device=auto"
     ) ++ [ "" ] ++ (
       list2crypttab
-      nvm-name nvm-label nvm-keyfile nvm-numbers
-      "nofail,keyfile-size=2048,discard,${noWorkqueues}"
+      nvm-name nvm-label nvm-numbers
+      "nofail,tpm2-device=auto,discard,${noWorkqueues}"
     )
   );
 
