@@ -75,17 +75,6 @@ in
   };
 
   systemd.services = {
-    "login-kscreen-refreshRate" = {
-      after = [ "systemd-tmpfiles-setup.service" ];
-      wantedBy = [ "systemd-tmpfiles-setup.service" ];
-      before = [ "plasmalogin.service" ];
-      path = with pkgs; [ jq moreutils ];
-      script = ''
-        file=${loginHome}/.config/kwinoutputconfig.json
-        jq --indent 4 '.[0].data[0].mode.refreshRate = 59977' "$file" | sponge "$file"
-        jq --indent 4 '.[0].data[1].mode.refreshRate = 30000' "$file" | sponge "$file"
-      '';
-    };
     "login-random-wallpaper" = {
       unitConfig.RequiresMountsFor = "${loginHome}/wallpapers/ls";
       wantedBy = [ "plasmalogin.service" ];
@@ -100,5 +89,18 @@ in
         echo 'Image=file://${loginHome}/wallpapers/ls/'"$src" >> $cfg_file
       '';
     };
+  };
+
+  systemd.user.services."login-dpms-kick" = {
+    wantedBy = [ "plasma-login-wayland.target" ];
+    after = [ "plasma-login-kwin_wayland.service" ];
+    unitConfig.ConditionUser = "plasmalogin";
+    path = with pkgs; [ coreutils kdePackages.libkscreen ];
+    script = ''
+      sleep 3s
+      kscreen-doctor --dpms off || true
+      sleep 2s
+      kscreen-doctor --dpms on
+    '';
   };
 }

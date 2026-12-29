@@ -3,8 +3,6 @@
 let
   uid = builtins.toString config.users.users."${username}".uid;
   sysd = "${pkgs.systemd}/bin/systemctl --no-block";
-  screen01 = "4e46882a-e325-4556-b6b7-5236f684265e";
-  screen02 = "6c22c19e-08b0-410b-8d96-750662f82757";
 in
 {
   imports = [
@@ -38,11 +36,10 @@ in
     "kscreen-resume" = {
       path = with pkgs; [ coreutils kdePackages.libkscreen ];
       script = ''
-        kscreen-doctor output.${screen02}.mode.3840x2160@30
-        kscreen-doctor output.${screen01}.mode.5120x1440@60
+        sleep 3s
+        kscreen-doctor --dpms off || true
         sleep 2s
-        kscreen-doctor output.${screen01}.mode.5120x1440@120
-        kscreen-doctor output.${screen02}.mode.3840x2160@60
+        kscreen-doctor --dpms on
       '';
     };
   };
