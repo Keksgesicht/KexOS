@@ -113,8 +113,8 @@ with my-functions;
           ".local/share/akonadi-davgroupware"
           ".local/share/flatpak/db"
           ".local/share/kwalletd"
+          ".local/share/tpm2_pkcs11"
           ".secrets"
-          ".tpm2_pkcs11"
           ".var/app"
         ]
         ++ usernameDir [

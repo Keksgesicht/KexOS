@@ -18,4 +18,6 @@
 
   # tss group has access to TPM devices
   users.users."${username}".extraGroups = [ "tss" ];
+
+  environment.sessionVariables.TPM2_PKCS11_STORE = "$XDG_DATA_HOME/tpm2_pkcs11";
 }
