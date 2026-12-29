@@ -6,6 +6,7 @@ systemConfig: username:
 let
   profile-dir = "/etc/profiles/per-user/${username}/share/applications";
   mkOOSS = config.lib.file.mkOutOfStoreSymlink;
+  hn = systemConfig.networking.hostName;
 
   copyq = rec {
     pkg = systemConfig.nixpak.BilderAnguck.output.env;
@@ -17,15 +18,15 @@ in
   xdg.configFile = {
     "autostart/WebViewer.desktop" = {
       source = mkOOSS "${profile-dir}/WebViewer.desktop";
-      enable = (systemConfig.networking.hostName == "cookieclicker");
+      enable = (hn == "cookieclicker");
     };
     "autostart/ferdium.desktop" = {
       source = mkOOSS "${profile-dir}/ferdium.desktop";
-      enable = (systemConfig.networking.hostName == "cookieclicker");
+      enable = (hn == "cookieclicker");
     };
     "autostart/thunderbird.desktop" = {
       source = mkOOSS "${profile-dir}/thunderbird.desktop";
-      enable = (systemConfig.networking.hostName == "cookieclicker");
+      enable = (hn == "cookieclicker");
     };
     "autostart/${copyq.dname}" = {
       source = mkOOSS (pkgs.runCommand "${copyq.dname}" {} ''

@@ -1,9 +1,10 @@
 { config, username, home-dir, ... }:
 
-let
-  hn = config.networking.hostName;
-in
 {
+  imports = [
+    ./autostart-systemd-override.nix
+  ];
+
   home-manager = {
     users."${username}" = {
       imports = [
@@ -14,22 +15,4 @@ in
       ];
     };
   };
-
-  # starting too early will sync excluded directories
-  systemd.user.services = {
-    "app-com.nextcloud.desktopclient.nextcloud@autostart" = {
-      overrideStrategy = "asDropin";
-      preStart = "sleep 42s";
-      after = [
-        "home-${username}-Documents.mount"
-        "home-${username}-Music.mount"
-        "home-${username}-Pictures.mount"
-      ];
-    };
-  } // (if (hn == "cookieclicker") then {
-    "app-Ferdium@autostart" = {
-      overrideStrategy = "asDropin";
-      preStart = "sleep 5s";
-    };
-  } else {});
 }
